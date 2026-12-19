@@ -2,19 +2,58 @@
    Same interface the page already uses (doc(k).set, collection(c).onSnapshot), backed by an
    MQTT broker with retained messages: every record is kept on the broker under its own topic,
    so a new viewer gets the whole board on connect and every change after that, live.
-   Each device also keeps its own copy in localStorage and re-sends anything the broker is missing. */
+   Each device also keeps its own copy in localStorage and re-sends anything the broker is missing.
+   The board's address comes from the team password, so it appears nowhere in this file: without the
+   password there is nothing to subscribe to. Each device asks once and remembers the address. */
 (function () {
+  var VERSION = 3;                           // the page must declare the same version, or it stays offline
   var BROKER = 'wss://broker.hivemq.com:8884/mqtt';
-  var DEFAULT_ROOM = 'k7q2xw9m4tpz';
   var COLS = ['board', 'teams', 'sales'];
+  var VERIFY = '03baedfc12432101bfe84852c5d68471aae71bb96a1541bd26591d77c6d99408';   // PBKDF2 of the password under a separate salt: checks it, reveals nothing
+  var STORE = 'awr-board-key';
 
-  function roomName() {
+  function practice() {
     try {
       var q = new URLSearchParams(location.search).get('room');
       if (q && /^[A-Za-z0-9_-]{3,40}$/.test(q)) return q;
     } catch (e) { }
-    return DEFAULT_ROOM;
+    return null;
   }
+  function savedKey() { try { var k = localStorage.getItem(STORE) || ''; return /^[0-9a-f]{24}$/.test(k) ? k : null; } catch (e) { return null; } }
+  function derive(pw, salt) {
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']).then(function (k) {
+      return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 150000, hash: 'SHA-256' }, k, 256);
+    }).then(function (b) { return Array.prototype.map.call(new Uint8Array(b), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); });
+  }
+  var main = savedKey(), extra = practice();
+
+  // Locked: block the page's shortcuts and cover it with a password screen.
+  function gate() {
+    window.addEventListener('keydown', function (e) { if (!e.target || e.target.id !== 'awrPw') e.stopImmediatePropagation(); }, true);
+    var o = document.createElement('div');
+    o.id = 'awrGate';
+    o.setAttribute('style', 'position:fixed;inset:0;z-index:2147483647;background:#0f3d2e;color:#f5f9f6;display:flex;align-items:center;justify-content:center;padding:24px;font:16px/1.4 system-ui,-apple-system,sans-serif');
+    o.innerHTML = '<form style="width:min(360px,100%);display:grid;gap:12px">'
+      + '<div style="font:700 30px/1.1 \'Barlow Condensed\',\'Arial Narrow\',sans-serif;letter-spacing:.01em">Auction war room</div>'
+      + '<label for="awrPw" style="opacity:.85">Team password</label>'
+      + '<input id="awrPw" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required style="font:inherit;font-size:18px;padding:12px 14px;border-radius:10px;border:0;color:#0f3d2e">'
+      + '<button style="font:inherit;font-weight:600;padding:12px;border-radius:10px;border:0;background:#f5f9f6;color:#0f3d2e;cursor:pointer">Open</button>'
+      + '<p id="awrMsg" role="alert" style="min-height:1.4em;margin:0;color:#ffd7cf"></p></form>';
+    document.body.appendChild(o);
+    var f = o.querySelector('form'), inp = o.querySelector('#awrPw'), msg = o.querySelector('#awrMsg'), btn = o.querySelector('button');
+    inp.focus();
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var pw = inp.value.trim().toLowerCase(); if (!pw) return;
+      btn.disabled = true; msg.textContent = 'Checking…';
+      derive(pw, 'derajyojith-awr-verify').then(function (v) {
+        if (v !== VERIFY) { msg.textContent = 'That is not the team password.'; btn.disabled = false; inp.select(); return; }
+        return derive(pw, 'derajyojith-awr-room').then(function (r) { localStorage.setItem(STORE, r.slice(0, 24)); location.reload(); });
+      }).catch(function () { msg.textContent = 'This browser cannot check the password. Try Chrome or Safari.'; btn.disabled = false; });
+    });
+  }
+  if (!main) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', gate); else gate(); }
 
   function loadLib() {
     if (window.mqtt) return Promise.resolve();
@@ -26,9 +65,15 @@
   }
 
   window.LiveDB = {
-    room: roomName(),
-    defaultRoom: DEFAULT_ROOM,
+    version: VERSION,
+    locked: !main,
+    // the main board keeps this device's main copy; practice boards and the locked screen get their own
+    room: main ? (extra ? main + '-' + extra : main) : 'locked',
+    defaultRoom: main || '',
+    forget: function () { try { localStorage.removeItem(STORE); } catch (e) { } location.reload(); },
     open: function () {
+      if (this.locked) return Promise.reject({ code: 'locked' });
+      if (this.page !== VERSION) return Promise.reject({ code: 'reload' });   // an older copy of the page: stay offline
       var base = 'derajyojith-awr/' + this.room + '/';
       // The page numbers players by its own list; the shared board keeps one fixed numbering (this.ids maps
       // page number -> board number), so pages built from different player lists still read the same records.

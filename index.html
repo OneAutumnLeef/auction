@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="live.js"></script>
+<script src="live.js?v=3"></script>
 <title>Auction war room</title>
 <meta name="claude:search" content="A live bidding assistant for a nine-team fantasy cricket auction of 162 players. Someone logs each sale as the hammer falls; the page shows when to walk away, what happens if we win or miss the player as a branching tree, how every rival squad is projected to finish, and the best playing eleven. Deep green scoreboard look. Also known as an auction tracker, bid calculator or draft war room.">
 <style>
@@ -1130,7 +1130,7 @@ const ROWS = [[1,1,"Jasprit Bumrah",1,0,0,"MI",4,98],
 /* Each player's number on the shared team board, which keeps the original 180-player numbering so every
    copy of the page, old or new, reads the same records. Index: position in this list. */
 const SYNC_ID = [0,1,2,3,4,5,6,7,8,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,9,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,120,121,122,118,153,173,125,146,157,130,131,132,172,85,89,135,156,177,140,141,142,119,86,124,145,176,128,150,151,152,123,163,134,155,127,148,160,161,117,133,87,144,165,137,178,170,171,162,143,88,174,175,147,129];
-if (window.LiveDB) window.LiveDB.ids = SYNC_ID;
+if (window.LiveDB) { window.LiveDB.ids = SYNC_ID; window.LiveDB.page = 3; }
 /* value of each franchise: w0 worth in crores, w1 worth if its best retention is nominated away, s0 best retention sets */
 const SHEET = [{"c":"MI","w0":26.9,"w1":20.9,"top":0,"loss":6.4,"s0":[[[0,10,11],43,1199.9],[[0,10,46],43,1195.3],[[0,11,46],43,1195.3]],"s1":[[[10,11,46],43,1193.5]]},{"c":"PBKS","w0":22.6,"w1":14.6,"top":4,"loss":6.8,"s0":[[[4,8,21],36,1193.5],[[4,21,118],26,1190.7],[[4,21,100],26,1190.6]],"s1":[[[8,21,118],26,1186.7]]},{"c":"RCB","w0":20.7,"w1":9.1,"top":1,"loss":11.1,"s0":[[[1,6,13],43,1193.9],[[1,6,17],43,1191.4],[[1,6,28],36,1191.1]],"s1":[[[6,13,17],43,1182.8]]},{"c":"GT","w0":15.4,"w1":2.4,"top":3,"loss":11.9,"s0":[[[3,81,14],43,1188.9],[[3,85,14],43,1186.5],[[3,81],32,1185.8]],"s1":[[[81,14],32,1177]]},{"c":"RR","w0":13.9,"w1":2.3,"top":9,"loss":10.2,"s0":[[[9,47,12],43,1187.3],[[9,12,86],43,1186.2],[[9,12],32,1185.3]],"s1":[[[47,12,86],43,1177.1]]},{"c":"KKR","w0":7.7,"w1":4,"top":45,"loss":2.3,"s0":[[[45,82,27],36,1181.8],[[45,27],22,1180.9],[[45,104,27],26,1180.6]],"s1":[[[27],4,1179.4]]},{"c":"SRH","w0":7.6,"w1":0,"top":2,"loss":6.8,"s0":[[[2],18,1181.5],[[2,5,18],43,1180.6],[[2,18],32,1180.3]],"s1":[[[],0,1174.7]]},{"c":"LSG","w0":6.9,"w1":0,"top":25,"loss":4.3,"s0":[[[25],4,1181.2],[[25,107],8,1180.2],[[25,147],8,1179.6]],"s1":[[[],0,1177]]},{"c":"CSK","w0":2.4,"w1":0,"top":29,"loss":4.2,"s0":[[[29],4,1178.3],[[29,120],8,1176.3],[[84,29],22,1175.9]],"s1":[[[],0,1174.1]]},{"c":"DC","w0":0,"w1":0,"top":105,"loss":2,"s0":[[[105],4,1176.6],[[83,105],22,1174.9],[[83],18,1174.6]],"s1":[[[83],18,1174.6]]}];
 Engine.init(ROWS);
@@ -1150,7 +1150,7 @@ const short = (() => { const l = {}, f = {}, sp = n => { const a = n.split(' ');
 const ALL = [...Array(N).keys()], frOf = i => E.FRS[FR[i]];
 
 /* ---------- saved state ---------- */
-const KEY = 'auction-war-room-v2' + (window.LiveDB && window.LiveDB.room !== window.LiveDB.defaultRoom ? ':' + window.LiveDB.room : '');   // each practice room keeps its own copy on this device
+const KEY = 'auction-war-room-v3' + (window.LiveDB && window.LiveDB.room !== window.LiveDB.defaultRoom ? ':' + window.LiveDB.room : '');   // each practice room keeps its own copy on this device
 const blank = () => ({ v: 2, me: null, teams: Object.fromEntries(E.FRS.map(c => [c, { bid: null, ret: [] }])), nomd: [], log: [], mt: {} });
 let S = blank(), PR = null, undo = [], undoPR = [], tab = 'before', cur = 0, bid = BASE[0], rtm = false, path = [], warned = null, openTeam = null;
 const st = () => PR || S;
@@ -1207,7 +1207,7 @@ function merge(col, snap) {
   if (changed) { saveLocal(); if (!PR) { pickNext(); refresh(); } }
 }
 async function connect() {
-  let d = null; if (window.claude && window.claude.use) { try { d = await window.claude.use('db'); } catch (e) { } } if (!d && window.LiveDB) { setSync('local', 'Connecting'); try { d = await window.LiveDB.open(); } catch (e) { setSync('err', 'Offline'); } } if (!d) return; db = d; setSync('local', 'Connecting');
+  let d = null; if (window.claude && window.claude.use) { try { d = await window.claude.use('db'); } catch (e) { } } if (!d && window.LiveDB) { if (window.LiveDB.version !== 3) { setSync('err', 'Reload the page'); return; } if (window.LiveDB.locked) return; setSync('local', 'Connecting'); try { d = await window.LiveDB.open(); } catch (e) { setSync('err', e && e.code === 'reload' ? 'Reload the page' : 'Offline'); } } if (!d) return; db = d; setSync('local', 'Connecting');
   const tm = setTimeout(() => syncState !== 'on' && setSync('err', 'Offline'), 10000);
   for (const c of ['board', 'teams', 'sales']) db.collection(c).onSnapshot(s => { if (!s.metadata.fromCache) clearTimeout(tm); merge(c, s); }, () => setSync('err', 'Offline'));
 }
