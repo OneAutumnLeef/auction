@@ -27,6 +27,7 @@
 
   window.LiveDB = {
     room: roomName(),
+    defaultRoom: DEFAULT_ROOM,
     open: function () {
       var base = 'derajyojith-awr/' + this.room + '/';
       return loadLib().then(function () {
