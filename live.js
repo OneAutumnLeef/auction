@@ -30,6 +30,23 @@
     defaultRoom: DEFAULT_ROOM,
     open: function () {
       var base = 'derajyojith-awr/' + this.room + '/';
+      // The page numbers players by its own list; the shared board keeps one fixed numbering (this.ids maps
+      // page number -> board number), so pages built from different player lists still read the same records.
+      var ids = Array.isArray(this.ids) ? this.ids : null, inv = {};
+      if (ids) ids.forEach(function (w, n) { inv[w] = n; });
+      var toWire = function (n) { return ids ? ids[n] : n; }, toPage = function (w) { return ids ? inv[w] : w; };
+      function conv(col, id, d, f) {
+        var nid = id;
+        if (col === 'sales') { var n = f(+String(id).slice(1)); if (n === undefined || n === null || isNaN(n)) return null; nid = 'p' + n; }
+        if (d && typeof d === 'object') {
+          d = Object.assign({}, d);
+          if (col === 'sales' && typeof d.i === 'number') { var m = f(d.i); if (m === undefined || m === null) return null; d.i = m; }
+          var list = function (a) { return Array.isArray(a) ? a.map(f).filter(function (x) { return x !== undefined && x !== null; }) : a; };
+          if (col === 'teams') d.ret = list(d.ret);
+          if (col === 'board') d.nomd = list(d.nomd);
+        }
+        return { id: nid, d: d };
+      }
       return loadLib().then(function () {
         var cache = {}, subs = {}, timers = {}, ready = false, settle = null;
         COLS.forEach(function (c) { cache[c] = {}; subs[c] = []; });
@@ -65,10 +82,12 @@
           if (topic.indexOf(base) !== 0) return;
           var rest = topic.slice(base.length).split('/'), col = rest[0], id = rest[1];
           if (!cache[col] || !id || rest.length !== 2) return;
-          if (!payload || !payload.length) { delete cache[col][id]; }
+          if (!payload || !payload.length) { var gone = conv(col, id, null, toPage); if (!gone) return; delete cache[col][gone.id]; }
           else {
             var d; try { d = JSON.parse(payload.toString()); } catch (e) { return; }
             if (!d || typeof d !== 'object' || typeof d.mt !== 'number') return;
+            var cv = conv(col, id, d, toPage); if (!cv) return;   // a player not in this page's list
+            id = cv.id; d = cv.d;
             var old = cache[col][id];
             if (old && old.mt > d.mt) return;
             cache[col][id] = d;
@@ -84,10 +103,12 @@
               set: function (body) {
                 var parts = k.split('/');
                 if (cache[parts[0]]) cache[parts[0]][parts[1]] = body;
+                var w = conv(parts[0], parts[1], body, toWire);
+                if (!w) return Promise.reject({ code: 'invalid_argument' });
                 return new Promise(function (ok, bad) {
                   var done = false;
                   var t = setTimeout(function () { if (!done) { done = true; bad({ code: 'unavailable' }); } }, 9000);
-                  client.publish(base + k, JSON.stringify(body), { qos: 1, retain: true }, function (err) {
+                  client.publish(base + parts[0] + '/' + w.id, JSON.stringify(w.d), { qos: 1, retain: true }, function (err) {
                     if (done) return; done = true; clearTimeout(t);
                     err ? bad({ code: 'unavailable' }) : ok();
                   });
